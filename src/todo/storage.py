@@ -65,3 +65,13 @@ def mark_undone(path: Path, number: int) -> dict:
     task["done"] = False
     save_tasks(path, tasks)
     return task
+
+
+def delete_task(path: Path, number: int) -> dict:
+    """Löscht die Aufgabe mit der 1-basierten Nummer; nachfolgende rücken auf."""
+    tasks = load_tasks(path)
+    if number < 1 or number > len(tasks):
+        raise IndexError(f"Aufgabe {number} existiert nicht.")
+    task = tasks.pop(number - 1)
+    save_tasks(path, tasks)
+    return task

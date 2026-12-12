@@ -31,9 +31,20 @@ $ PYTHONPATH=src python3 -m todo undo 1
 Wieder offen: 1. Einkaufen
 $ PYTHONPATH=src python3 -m todo list
 1. [ ] Einkaufen
+$ PYTHONPATH=src python3 -m todo add "Putzen"
+Hinzugefügt: 2. Putzen
+$ PYTHONPATH=src python3 -m todo add "Kochen"
+Hinzugefügt: 3. Kochen
+$ PYTHONPATH=src python3 -m todo delete 2
+Gelöscht: 2. Putzen
+$ PYTHONPATH=src python3 -m todo list
+1. [ ] Einkaufen
+2. [ ] Kochen
 ```
 
 Mit `undo NUMMER` wird eine erledigte Aufgabe wieder auf offen gesetzt.
+
+Mit `delete NUMMER` wird eine Aufgabe endgültig entfernt; die nachfolgenden Aufgaben rücken auf und bekommen eine um eins kleinere Nummer. Vor `done`, `undo` oder `delete` daher am besten erst `list` aufrufen.
 
 Die Aufgaben werden in `todo.json` im aktuellen Ordner gespeichert. Mit der Umgebungsvariable `TODO_FILE` lässt sich ein anderer Speicherort wählen, z. B. `TODO_FILE=~/aufgaben.json PYTHONPATH=src python3 -m todo list`.
 

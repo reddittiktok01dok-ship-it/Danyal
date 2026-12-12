@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from todo.cli import main
@@ -221,3 +223,134 @@ def test_undo_todo_file_is_directory_reports_io_error(tmp_path, monkeypatch, cap
     )
     assert "Traceback" not in captured.err
     assert tmp_path.is_dir()
+
+
+# --- Nachtrag 3: delete ---
+
+
+@pytest.fixture
+def three_tasks(todo_file, capsys):
+    main(["add", "Einkaufen"])
+    main(["add", "Putzen"])
+    main(["add", "Kochen"])
+    capsys.readouterr()
+    return todo_file
+
+
+def test_delete_prints_old_number_and_shifts(three_tasks, capsys):  # (8)
+    assert main(["delete", "2"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "Gelöscht: 2. Putzen\n"
+    assert captured.err == ""
+    assert main(["list"]) == 0
+    assert capsys.readouterr().out == "1. [ ] Einkaufen\n2. [ ] Kochen\n"
+
+
+def test_numbers_shift_after_delete_for_done(todo_file, capsys):  # (9)
+    main(["add", "Einkaufen"])
+    main(["add", "Putzen"])
+    capsys.readouterr()
+    assert main(["delete", "1"]) == 0
+    assert capsys.readouterr().out == "Gelöscht: 1. Einkaufen\n"
+    assert main(["done", "1"]) == 0
+    assert capsys.readouterr().out == "Erledigt: 1. Putzen\n"
+    main(["list"])
+    assert capsys.readouterr().out == "1. [x] Putzen\n"
+
+
+def test_delete_done_task(todo_file, capsys):
+    main(["add", "Einkaufen"])
+    main(["add", "Putzen"])
+    main(["done", "2"])
+    capsys.readouterr()
+    assert main(["delete", "2"]) == 0
+    assert capsys.readouterr().out == "Gelöscht: 2. Putzen\n"
+
+
+def test_delete_last_remaining_task(todo_file, capsys):  # (10)
+    main(["add", "Einkaufen"])
+    capsys.readouterr()
+    assert main(["delete", "1"]) == 0
+    assert capsys.readouterr().out == "Gelöscht: 1. Einkaufen\n"
+    assert todo_file.exists()
+    assert json.loads(todo_file.read_text(encoding="utf-8")) == []
+    assert todo_file.read_text(encoding="utf-8") == "[]\n"
+    assert main(["list"]) == 0
+    assert capsys.readouterr().out == "Keine Aufgaben.\n"
+
+
+@pytest.mark.parametrize("number", ["5", "0", "-1", "4"])
+def test_delete_nonexistent_task_errors(three_tasks, capsys, number):  # (11)
+    before = three_tasks.read_bytes()
+    assert main(["delete", number]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == f"Fehler: Aufgabe {number} existiert nicht."
+    assert three_tasks.read_bytes() == before
+
+
+@pytest.mark.parametrize("number", ["1", "5", "0", "-1"])
+def test_delete_without_file_errors_and_creates_nothing(todo_file, capsys, number):  # (11)
+    assert main(["delete", number]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == f"Fehler: Aufgabe {number} existiert nicht."
+    assert not todo_file.exists()
+
+
+@pytest.mark.parametrize("args", [["delete", "abc"], ["delete"], ["delete", "1.5"]])
+def test_delete_argparse_errors(todo_file, args):  # (12)
+    with pytest.raises(SystemExit) as excinfo:
+        main(args)
+    assert excinfo.value.code == 2
+    assert not todo_file.exists()
+
+
+@pytest.mark.parametrize("content", ["{kaputt", '{"a": 1}'] + INVALID_TASK_CONTENTS)
+def test_delete_corrupt_file_errors(todo_file, capsys, content):  # (13)
+    todo_file.write_text(content, encoding="utf-8")
+    before = todo_file.read_bytes()
+    assert main(["delete", "1"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == f"Fehler: Datei {todo_file} ist beschädigt."
+    assert todo_file.read_bytes() == before
+
+
+def test_delete_todo_file_is_directory_reports_io_error(tmp_path, monkeypatch, capsys):  # (14)
+    monkeypatch.setenv("TODO_FILE", str(tmp_path))
+    assert main(["delete", "1"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == (
+        f"Fehler: Datei {tmp_path} kann nicht gelesen oder geschrieben werden."
+    )
+    assert "Traceback" not in captured.err
+    assert tmp_path.is_dir()
+
+
+def test_delete_uses_default_path(tmp_path, monkeypatch, capsys):  # (15)
+    monkeypatch.delenv("TODO_FILE", raising=False)
+    monkeypatch.chdir(tmp_path)
+    main(["add", "Einkaufen"])
+    main(["add", "Putzen"])
+    capsys.readouterr()
+    assert main(["delete", "1"]) == 0
+    assert capsys.readouterr().out == "Gelöscht: 1. Einkaufen\n"
+    assert json.loads((tmp_path / "todo.json").read_text(encoding="utf-8")) == [
+        {"text": "Putzen", "done": False}
+    ]
+
+
+def test_help_mentions_delete(capsys):  # (16)
+    with pytest.raises(SystemExit) as excinfo:
+        main(["--help"])
+    assert excinfo.value.code == 0
+    assert "delete" in capsys.readouterr().out
+
+
+def test_delete_help_mentions_number(capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        main(["delete", "--help"])
+    assert excinfo.value.code == 0
+    assert "Nummer der Aufgabe" in capsys.readouterr().out
