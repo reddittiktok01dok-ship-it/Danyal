@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from todo.storage import add_task, load_tasks, mark_done
+from todo.storage import add_task, load_tasks, mark_done, mark_undone
 
 
 def get_todo_path() -> Path:
@@ -19,7 +19,7 @@ def get_todo_path() -> Path:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Erzeugt den Argumentparser mit den Unterbefehlen add, list und done."""
+    """Erzeugt den Argumentparser mit den Unterbefehlen add, list, done und undo."""
     parser = argparse.ArgumentParser(
         prog="todo", description="Aufgaben in einer JSON-Datei verwalten."
     )
@@ -32,6 +32,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_done = sub.add_parser("done", help="Aufgabe als erledigt markieren")
     p_done.add_argument("number", type=int, help="Nummer der Aufgabe")
+
+    p_undo = sub.add_parser(
+        "undo", help="Erledigte Aufgabe wieder auf offen setzen"
+    )
+    p_undo.add_argument("number", type=int, help="Nummer der Aufgabe")
 
     return parser
 
@@ -71,6 +76,14 @@ def main(argv: list[str] | None = None) -> int:
             except IndexError:
                 return _error(f"Aufgabe {args.number} existiert nicht.")
             print(f"Erledigt: {args.number}. {task['text']}")
+            return 0
+
+        if args.command == "undo":
+            try:
+                task = mark_undone(path, args.number)
+            except IndexError:
+                return _error(f"Aufgabe {args.number} existiert nicht.")
+            print(f"Wieder offen: {args.number}. {task['text']}")
             return 0
     except ValueError:
         # Ungültiges JSON, falsche Struktur oder falsches Encoding.

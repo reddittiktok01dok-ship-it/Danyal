@@ -17,7 +17,13 @@ $ PYTHONPATH=src python3 -m todo done 1
 Erledigt: 1. Einkaufen
 $ PYTHONPATH=src python3 -m todo list
 1. [x] Einkaufen
+$ PYTHONPATH=src python3 -m todo undo 1
+Wieder offen: 1. Einkaufen
+$ PYTHONPATH=src python3 -m todo list
+1. [ ] Einkaufen
 ```
+
+Mit `undo NUMMER` wird eine erledigte Aufgabe wieder auf offen gesetzt.
 
 Die Aufgaben werden in `todo.json` im aktuellen Ordner gespeichert. Mit der Umgebungsvariable `TODO_FILE` lässt sich ein anderer Speicherort wählen, z. B. `TODO_FILE=~/aufgaben.json PYTHONPATH=src python3 -m todo list`.
 

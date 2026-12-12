@@ -140,3 +140,62 @@ def test_load_directory_raises_os_error(tmp_path):
     # storage.py fängt OSError nicht ab (Nachtrag 1, B)
     with pytest.raises(OSError):
         load_tasks(tmp_path)
+
+
+# --- Nachtrag 2: undo ---
+
+from todo import storage as _storage  # noqa: E402
+
+
+def test_mark_undone_valid(tmp_path):
+    path = tmp_path / "todo.json"
+    add_task(path, "Einkaufen")
+    add_task(path, "Putzen")
+    mark_done(path, 1)
+    mark_done(path, 2)
+    task = _storage.mark_undone(path, 2)
+    assert task == {"text": "Putzen", "done": False}
+    assert load_tasks(path) == [
+        {"text": "Einkaufen", "done": True},
+        {"text": "Putzen", "done": False},
+    ]
+    content = path.read_text(encoding="utf-8")
+    assert content == json.dumps(load_tasks(path), indent=2, ensure_ascii=False) + "\n"
+
+
+def test_mark_undone_already_open_is_no_error(tmp_path):
+    path = tmp_path / "todo.json"
+    add_task(path, "Einkaufen")
+    assert _storage.mark_undone(path, 1) == {"text": "Einkaufen", "done": False}
+    assert load_tasks(path) == [{"text": "Einkaufen", "done": False}]
+
+
+@pytest.mark.parametrize("number", [0, -1, 2])
+def test_mark_undone_invalid_number_raises_without_writing(tmp_path, number):
+    path = tmp_path / "todo.json"
+    add_task(path, "Einkaufen")
+    mark_done(path, 1)
+    before = path.read_bytes()
+    with pytest.raises(IndexError) as excinfo:
+        _storage.mark_undone(path, number)
+    assert str(excinfo.value) == f"Aufgabe {number} existiert nicht."
+    assert path.read_bytes() == before
+
+
+def test_mark_undone_missing_file_raises_without_creating(tmp_path):
+    path = tmp_path / "todo.json"
+    with pytest.raises(IndexError, match="Aufgabe 1 existiert nicht."):
+        _storage.mark_undone(path, 1)
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "content", ["{kaputt", '{"a": 1}'] + [c for c, _ in INVALID_TASK_FILES]
+)
+def test_mark_undone_on_invalid_file_raises_without_writing(tmp_path, content):
+    path = tmp_path / "todo.json"
+    path.write_text(content, encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ValueError):  # JSONDecodeError ist eine ValueError-Unterklasse
+        _storage.mark_undone(path, 1)
+    assert path.read_bytes() == before

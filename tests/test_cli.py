@@ -142,3 +142,82 @@ def test_list_does_not_modify_file(todo_file, capsys):
     assert main(["list"]) == 0
     assert capsys.readouterr().out == "1. [x] Einkaufen\n2. [ ] Putzen\n"
     assert todo_file.read_bytes() == before
+
+
+# --- Nachtrag 2: undo ---
+
+
+def test_undo_reopens_task(todo_file, capsys):
+    main(["add", "Einkaufen"])
+    main(["done", "1"])
+    capsys.readouterr()
+    assert main(["undo", "1"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "Wieder offen: 1. Einkaufen\n"
+    assert captured.err == ""
+
+
+def test_undo_already_open_is_no_error(todo_file, capsys):
+    main(["add", "Einkaufen"])
+    capsys.readouterr()
+    assert main(["undo", "1"]) == 0
+    assert capsys.readouterr().out == "Wieder offen: 1. Einkaufen\n"
+
+
+def test_add_done_undo_list_roundtrip(todo_file, capsys):
+    main(["add", "Einkaufen"])
+    main(["add", "Putzen"])
+    main(["done", "1"])
+    main(["done", "2"])
+    main(["undo", "1"])
+    capsys.readouterr()
+    assert main(["list"]) == 0
+    assert capsys.readouterr().out == "1. [ ] Einkaufen\n2. [x] Putzen\n"
+
+
+@pytest.mark.parametrize("number", ["5", "0", "-1"])
+def test_undo_nonexistent_task_errors(todo_file, capsys, number):
+    main(["add", "Einkaufen"])
+    main(["done", "1"])
+    capsys.readouterr()
+    before = todo_file.read_bytes()
+    assert main(["undo", number]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == f"Fehler: Aufgabe {number} existiert nicht."
+    assert todo_file.read_bytes() == before
+
+
+def test_undo_non_integer_is_argparse_error(todo_file):
+    with pytest.raises(SystemExit) as excinfo:
+        main(["undo", "abc"])
+    assert excinfo.value.code == 2
+
+
+def test_undo_without_number_is_argparse_error(todo_file):
+    with pytest.raises(SystemExit) as excinfo:
+        main(["undo"])
+    assert excinfo.value.code == 2
+
+
+@pytest.mark.parametrize("content", ["{kaputt", '{"a": 1}'] + INVALID_TASK_CONTENTS)
+def test_undo_corrupt_file_errors(todo_file, capsys, content):
+    todo_file.write_text(content, encoding="utf-8")
+    before = todo_file.read_bytes()
+    assert main(["undo", "1"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == f"Fehler: Datei {todo_file} ist beschädigt."
+    assert todo_file.read_bytes() == before
+
+
+def test_undo_todo_file_is_directory_reports_io_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TODO_FILE", str(tmp_path))
+    assert main(["undo", "1"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == (
+        f"Fehler: Datei {tmp_path} kann nicht gelesen oder geschrieben werden."
+    )
+    assert "Traceback" not in captured.err
+    assert tmp_path.is_dir()
