@@ -1,0 +1,85 @@
+"""Kommandozeilenschnittstelle für das todo-Programm."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from todo.storage import add_task, load_tasks, mark_done
+
+
+def get_todo_path() -> Path:
+    """Ermittelt den Pfad der Aufgabendatei (TODO_FILE oder ./todo.json)."""
+    env = os.environ.get("TODO_FILE")
+    if env:
+        return Path(env)
+    return Path.cwd() / "todo.json"
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    """Erzeugt den Argumentparser mit den Unterbefehlen add, list und done."""
+    parser = argparse.ArgumentParser(
+        prog="todo", description="Aufgaben in einer JSON-Datei verwalten."
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_add = sub.add_parser("add", help="Neue Aufgabe hinzufügen")
+    p_add.add_argument("text", help="Text der Aufgabe")
+
+    sub.add_parser("list", help="Alle Aufgaben anzeigen")
+
+    p_done = sub.add_parser("done", help="Aufgabe als erledigt markieren")
+    p_done.add_argument("number", type=int, help="Nummer der Aufgabe")
+
+    return parser
+
+
+def _error(message: str) -> int:
+    """Gibt eine Fehlermeldung nach stderr aus und liefert Exit-Code 1."""
+    print(f"Fehler: {message}", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Einstiegspunkt: parst Argumente, führt den Befehl aus, gibt Exit-Code zurück."""
+    args = _build_parser().parse_args(argv)
+    path = get_todo_path()
+
+    try:
+        if args.command == "add":
+            try:
+                number = add_task(path, args.text)
+            except ValueError as exc:
+                if isinstance(exc, json.JSONDecodeError):
+                    raise
+                if str(exc) == "Text darf nicht leer sein.":
+                    return _error(str(exc))
+                raise
+            print(f"Hinzugefügt: {number}. {args.text.strip()}")
+            return 0
+
+        if args.command == "list":
+            tasks = load_tasks(path)
+            if not tasks:
+                print("Keine Aufgaben.")
+                return 0
+            for n, task in enumerate(tasks, start=1):
+                mark = "x" if task["done"] else " "
+                print(f"{n}. [{mark}] {task['text']}")
+            return 0
+
+        if args.command == "done":
+            try:
+                task = mark_done(path, args.number)
+            except IndexError:
+                return _error(f"Aufgabe {args.number} existiert nicht.")
+            print(f"Erledigt: {args.number}. {task['text']}")
+            return 0
+    except ValueError:
+        # json.JSONDecodeError ist eine Unterklasse von ValueError.
+        return _error(f"Datei {path} ist beschädigt.")
+
+    return 1
