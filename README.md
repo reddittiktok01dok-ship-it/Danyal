@@ -4,9 +4,19 @@ Mein Projekt.
 
 Danyal soll ein einfaches Kommandozeilenprogramm in Python werden, mit dem man Aufgaben anlegen, auflisten und abhaken kann. Den Plan mit Ordnerstruktur und ersten Arbeitsschritten findest du in [PLAN.md](PLAN.md).
 
+## Installation
+
+Voraussetzung: Python >= 3.10. Im Projektordner installieren:
+
+```console
+$ python3 -m pip install -e .
+```
+
+Danach steht der Befehl `todo` in jedem Ordner zur Verfügung, z. B. `todo add "Einkaufen"` oder `todo list`. Damit die Aufgaben immer in derselben Datei landen, statt in einer `todo.json` im jeweils aktuellen Ordner, kannst du `TODO_FILE` dauerhaft setzen, z. B. in `~/.bashrc`: `export TODO_FILE=~/aufgaben.json`.
+
 ## Benutzung
 
-Voraussetzung: Python >= 3.10. Die Befehle werden im Projektordner ausgeführt.
+Ohne Installation funktionieren die Befehle im Projektordner so:
 
 ```console
 $ PYTHONPATH=src python3 -m todo add "Einkaufen"
