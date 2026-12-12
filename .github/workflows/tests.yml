@@ -17,7 +17,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: pytest installieren
-        run: python -m pip install pytest
+      - name: Paket und pytest installieren
+        run: python -m pip install -e . pytest
       - name: Tests ausführen
         run: python -m pytest -q
+      - name: Befehl todo ausprobieren
+        run: |
+          export TODO_FILE="$RUNNER_TEMP/todo.json"
+          todo add "Einkaufen"
+          todo done 1
+          todo list | grep -Fx "1. [x] Einkaufen"

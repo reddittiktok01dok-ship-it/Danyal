@@ -199,3 +199,97 @@ def test_mark_undone_on_invalid_file_raises_without_writing(tmp_path, content):
     with pytest.raises(ValueError):  # JSONDecodeError ist eine ValueError-Unterklasse
         _storage.mark_undone(path, 1)
     assert path.read_bytes() == before
+
+
+# --- Nachtrag 3: delete ---
+
+
+def _write(path, tasks):
+    path.write_text(json.dumps(tasks, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+THREE_TASKS = [
+    {"text": "Einkaufen", "done": False},
+    {"text": "Putzen", "done": False},
+    {"text": "Kochen", "done": False},
+]
+
+
+def test_delete_task_middle_returns_task_and_shifts(tmp_path):  # (1)
+    path = tmp_path / "todo.json"
+    _write(path, THREE_TASKS)
+    assert _storage.delete_task(path, 2) == {"text": "Putzen", "done": False}
+    assert load_tasks(path) == [THREE_TASKS[0], THREE_TASKS[2]]
+    content = path.read_text(encoding="utf-8")
+    assert content == json.dumps(load_tasks(path), indent=2, ensure_ascii=False) + "\n"
+
+
+@pytest.mark.parametrize(
+    "number,expected_rest",
+    [(1, [THREE_TASKS[1], THREE_TASKS[2]]), (3, [THREE_TASKS[0], THREE_TASKS[1]])],
+)
+def test_delete_task_first_and_last_keep_order(tmp_path, number, expected_rest):  # (2)
+    path = tmp_path / "todo.json"
+    _write(path, THREE_TASKS)
+    assert _storage.delete_task(path, number) == THREE_TASKS[number - 1]
+    assert load_tasks(path) == expected_rest
+
+
+def test_delete_task_only_task_leaves_empty_list_file(tmp_path):  # (3)
+    path = tmp_path / "todo.json"
+    add_task(path, "Einkaufen")
+    assert _storage.delete_task(path, 1) == {"text": "Einkaufen", "done": False}
+    assert path.exists()
+    assert path.read_text(encoding="utf-8") == "[]\n"
+    assert load_tasks(path) == []
+
+
+def test_delete_task_done_task_with_extra_keys(tmp_path):  # (4)
+    path = tmp_path / "todo.json"
+    tasks = [
+        {"text": "Einkaufen", "done": True, "prio": 3, "tags": ["a"]},
+        {"text": "Putzen", "done": False},
+    ]
+    _write(path, tasks)
+    assert _storage.delete_task(path, 1) == {
+        "text": "Einkaufen", "done": True, "prio": 3, "tags": ["a"],
+    }
+    assert load_tasks(path) == [{"text": "Putzen", "done": False}]
+
+
+@pytest.mark.parametrize("number", [0, -1, 4])
+def test_delete_task_invalid_number_raises_without_writing(tmp_path, number):  # (5)
+    path = tmp_path / "todo.json"
+    _write(path, THREE_TASKS)
+    before = path.read_bytes()
+    with pytest.raises(IndexError) as excinfo:
+        _storage.delete_task(path, number)
+    assert str(excinfo.value) == f"Aufgabe {number} existiert nicht."
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("number", [1, 0, -1])
+def test_delete_task_missing_file_raises_without_creating(tmp_path, number):  # (6)
+    path = tmp_path / "todo.json"
+    with pytest.raises(IndexError) as excinfo:
+        _storage.delete_task(path, number)
+    assert str(excinfo.value) == f"Aufgabe {number} existiert nicht."
+    assert not path.exists()
+
+
+@pytest.mark.parametrize(
+    "content", ["{kaputt", '{"a": 1}'] + [c for c, _ in INVALID_TASK_FILES]
+)
+@pytest.mark.parametrize("number", [1, 99])
+def test_delete_task_on_invalid_file_raises_without_writing(tmp_path, content, number):  # (7)
+    path = tmp_path / "todo.json"
+    path.write_text(content, encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        _storage.delete_task(path, number)
+    assert path.read_bytes() == before
+
+
+def test_delete_task_directory_raises_os_error(tmp_path):
+    with pytest.raises(OSError):
+        _storage.delete_task(tmp_path, 1)
