@@ -81,3 +81,64 @@ def test_argparse_errors_raise_system_exit_2(todo_file, args):
     with pytest.raises(SystemExit) as excinfo:
         main(args)
     assert excinfo.value.code == 2
+
+
+# --- Nachtrag 1: Robustheit ---
+
+INVALID_TASK_CONTENTS = [
+    '[{"done": false}]',
+    '[{"text": "x"}]',
+    '[{"text": 5, "done": false}]',
+    '[{"text": "x", "done": 0}]',
+    '[{"text": "x", "done": 1}]',
+    '[{"text": "x", "done": "true"}]',
+    "[1]",
+    '[{"text": "ok", "done": false}, {"text": "x", "done": 1}]',
+]
+
+
+@pytest.mark.parametrize("content", INVALID_TASK_CONTENTS)
+@pytest.mark.parametrize("args", [["list"], ["add", "X"], ["done", "1"]])
+def test_invalid_task_reports_corrupt_file(todo_file, capsys, content, args):
+    todo_file.write_text(content, encoding="utf-8")
+    before = todo_file.read_bytes()
+    assert main(args) == 1
+    captured = capsys.readouterr()
+    assert captured.err.strip() == f"Fehler: Datei {todo_file} ist beschädigt."
+    assert captured.out == ""
+    assert todo_file.read_bytes() == before
+
+
+def test_invalid_utf8_reports_corrupt_file(todo_file, capsys):
+    todo_file.write_bytes(b"\xff\xfe\x00kaputt")
+    assert main(["list"]) == 1
+    assert capsys.readouterr().err.strip() == f"Fehler: Datei {todo_file} ist beschädigt."
+
+
+@pytest.mark.parametrize("args", [["list"], ["add", "X"], ["done", "1"]])
+def test_todo_file_is_directory_reports_io_error(tmp_path, monkeypatch, capsys, args):
+    monkeypatch.setenv("TODO_FILE", str(tmp_path))
+    assert main(args) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == (
+        f"Fehler: Datei {tmp_path} kann nicht gelesen oder geschrieben werden."
+    )
+    assert "Traceback" not in captured.err
+    assert tmp_path.is_dir()
+
+
+def test_add_empty_text_on_directory_reports_empty_text(tmp_path, monkeypatch, capsys):
+    # C: leerer Text wird VOR jedem Dateizugriff geprüft
+    monkeypatch.setenv("TODO_FILE", str(tmp_path))
+    assert main(["add", "  "]) == 1
+    assert capsys.readouterr().err.strip() == "Fehler: Text darf nicht leer sein."
+
+
+def test_list_does_not_modify_file(todo_file, capsys):
+    content = '[{"text": "Einkaufen", "done": true, "extra": 1}, {"text": "Putzen", "done": false}]'
+    todo_file.write_text(content, encoding="utf-8")
+    before = todo_file.read_bytes()
+    assert main(["list"]) == 0
+    assert capsys.readouterr().out == "1. [x] Einkaufen\n2. [ ] Putzen\n"
+    assert todo_file.read_bytes() == before

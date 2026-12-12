@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
@@ -50,14 +49,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "add":
-            try:
-                number = add_task(path, args.text)
-            except ValueError as exc:
-                if isinstance(exc, json.JSONDecodeError):
-                    raise
-                if str(exc) == "Text darf nicht leer sein.":
-                    return _error(str(exc))
-                raise
+            if not args.text.strip():
+                return _error("Text darf nicht leer sein.")
+            number = add_task(path, args.text)
             print(f"Hinzugefügt: {number}. {args.text.strip()}")
             return 0
 
@@ -79,7 +73,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Erledigt: {args.number}. {task['text']}")
             return 0
     except ValueError:
-        # json.JSONDecodeError ist eine Unterklasse von ValueError.
+        # Ungültiges JSON, falsche Struktur oder falsches Encoding.
         return _error(f"Datei {path} ist beschädigt.")
+    except OSError:
+        return _error(f"Datei {path} kann nicht gelesen oder geschrieben werden.")
 
-    return 1
+    return 1  # unerreichbar: Unterbefehl ist Pflicht

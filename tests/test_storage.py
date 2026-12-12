@@ -74,3 +74,69 @@ def test_mark_done_already_done_is_no_error(tmp_path):
     add_task(path, "Einkaufen")
     mark_done(path, 1)
     assert mark_done(path, 1) == {"text": "Einkaufen", "done": True}
+
+
+# --- Nachtrag 1: Robustheit (A) ---
+
+INVALID_TASK_FILES = [
+    ('[{"done": false}]', 1),
+    ('[{"text": "x"}]', 1),
+    ('[{"text": 5, "done": false}]', 1),
+    ('[{"text": null, "done": false}]', 1),
+    ('[{"text": "x", "done": 0}]', 1),
+    ('[{"text": "x", "done": 1}]', 1),
+    ('[{"text": "x", "done": "true"}]', 1),
+    ('[{"text": "x", "done": null}]', 1),
+    ("[1]", 1),
+    ('["x"]', 1),
+    ("[[]]", 1),
+    ('[{"text": "ok", "done": false}, {"text": "x", "done": 1}]', 2),
+]
+
+
+@pytest.mark.parametrize("content,number", INVALID_TASK_FILES)
+def test_load_invalid_task_raises_value_error(tmp_path, content, number):
+    path = tmp_path / "todo.json"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError) as excinfo:
+        load_tasks(path)
+    assert str(excinfo.value) == f"Datei {path} enthält eine ungültige Aufgabe (Nr. {number})."
+
+
+def test_load_allows_extra_keys(tmp_path):
+    path = tmp_path / "todo.json"
+    tasks = [{"text": "x", "done": True, "prio": 3}]
+    path.write_text(json.dumps(tasks), encoding="utf-8")
+    assert load_tasks(path) == tasks
+
+
+def test_load_empty_list_is_valid(tmp_path):
+    path = tmp_path / "todo.json"
+    path.write_text("[]", encoding="utf-8")
+    assert load_tasks(path) == []
+
+
+@pytest.mark.parametrize("content,number", INVALID_TASK_FILES)
+def test_add_task_on_invalid_task_file_raises_without_writing(tmp_path, content, number):
+    path = tmp_path / "todo.json"
+    path.write_text(content, encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        add_task(path, "Neu")
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("content,number", INVALID_TASK_FILES)
+def test_mark_done_on_invalid_task_file_raises_without_writing(tmp_path, content, number):
+    path = tmp_path / "todo.json"
+    path.write_text(content, encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        mark_done(path, 1)
+    assert path.read_bytes() == before
+
+
+def test_load_directory_raises_os_error(tmp_path):
+    # storage.py fängt OSError nicht ab (Nachtrag 1, B)
+    with pytest.raises(OSError):
+        load_tasks(tmp_path)

@@ -11,7 +11,19 @@ def load_tasks(path: Path) -> list[dict]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, list):
         raise ValueError(f"Datei {path} enthält keine Liste.")
+    for n, task in enumerate(data, start=1):
+        if not _is_valid_task(task):
+            raise ValueError(f"Datei {path} enthält eine ungültige Aufgabe (Nr. {n}).")
     return data
+
+
+def _is_valid_task(task: object) -> bool:
+    """Prüft, ob ein Element ein dict mit "text" (str) und "done" (bool) ist."""
+    return (
+        isinstance(task, dict)
+        and isinstance(task.get("text"), str)
+        and type(task.get("done")) is bool
+    )
 
 
 def save_tasks(path: Path, tasks: list[dict]) -> None:
